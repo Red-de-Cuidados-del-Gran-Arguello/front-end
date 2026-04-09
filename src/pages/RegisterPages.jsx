@@ -70,6 +70,47 @@ function useSpaceOptions() {
   return options;
 }
 
+function validateField(key, value, { includeSpace, includeProfessional, includePassword }) {
+  const trimmed = typeof value === 'string' ? value.trim() : value;
+
+  switch (key) {
+  case 'name':
+    if (!trimmed) return 'El nombre es obligatorio.';
+    if (trimmed.length < 2) return 'El nombre debe tener al menos 2 caracteres.';
+    return '';
+  case 'lastname':
+    if (!trimmed) return 'El apellido es obligatorio.';
+    if (trimmed.length < 2) return 'El apellido debe tener al menos 2 caracteres.';
+    return '';
+  case 'nationalId':
+    if (!trimmed) return 'El DNI/CUIT es obligatorio.';
+    if (!/^\d+$/.test(trimmed)) return 'El DNI/CUIT debe contener solo números.';
+    if (trimmed.length < 7 || trimmed.length > 11) return 'El DNI/CUIT debe tener entre 7 y 11 dígitos.';
+    return '';
+  case 'email':
+    if (!trimmed) return 'El email es obligatorio.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return 'Ingresá un email válido.';
+    return '';
+  case 'phoneNumber':
+    if (!trimmed) return 'El teléfono es obligatorio.';
+    if (!/^\d+$/.test(trimmed)) return 'El teléfono debe contener solo números.';
+    if (trimmed.length < 8 || trimmed.length > 15) return 'El teléfono debe tener entre 8 y 15 dígitos.';
+    return '';
+  case 'idEspacio':
+    if (includeSpace && !trimmed) return 'El espacio es obligatorio.';
+    return '';
+  case 'tipoProfesional':
+    if (includeProfessional && !trimmed) return 'El tipo profesional es obligatorio.';
+    return '';
+  case 'password':
+    if (includePassword && !trimmed) return 'La contraseña es obligatoria.';
+    if (includePassword && trimmed.length < 6) return 'La contraseña debe tener al menos 6 caracteres.';
+    return '';
+  default:
+    return '';
+  }
+}
+
 function BasicPersonForm({ onSubmit, includeSpace = false, includeProfessional = false, includePassword = true }) {
   const navigate = useNavigate();
   const spaces = useSpaceOptions();
@@ -86,19 +127,42 @@ function BasicPersonForm({ onSubmit, includeSpace = false, includeProfessional =
     tipoProfesional: '',
     password: '',
   });
+  const [touched, setTouched] = useState({});
 
-  const canSubmit = useMemo(() => {
-    if (!form.name || !form.lastname || !form.nationalId || !form.email || !form.phoneNumber) return false;
-    if (includeSpace && !form.idEspacio) return false;
-    if (includeProfessional && !form.tipoProfesional) return false;
-    if (includePassword && !form.password) return false;
-    return true;
-  }, [form, includePassword, includeProfessional, includeSpace]);
+  const flags = useMemo(
+    () => ({ includeSpace, includeProfessional, includePassword }),
+    [includeSpace, includeProfessional, includePassword],
+  );
 
-  const change = (key) => (event) => setForm((prev) => ({ ...prev, [key]: event.target.value }));
+  const fieldErrors = useMemo(() => {
+    const errors = {};
+    for (const key of Object.keys(form)) {
+      errors[key] = validateField(key, form[key], flags);
+    }
+    return errors;
+  }, [form, flags]);
+
+  const canSubmit = useMemo(
+    () => Object.values(fieldErrors).every((msg) => !msg),
+    [fieldErrors],
+  );
+
+  const change = (key) => (event) => {
+    setForm((prev) => ({ ...prev, [key]: event.target.value }));
+    setTouched((prev) => ({ ...prev, [key]: true }));
+  };
+
+  const blur = (key) => () => setTouched((prev) => ({ ...prev, [key]: true }));
 
   const submit = async (event) => {
     event.preventDefault();
+
+    const allTouched = {};
+    for (const key of Object.keys(form)) {
+      allTouched[key] = true;
+    }
+    setTouched(allTouched);
+
     if (!canSubmit) {
       setError('Completá todos los campos obligatorios.');
       return;
@@ -122,33 +186,40 @@ function BasicPersonForm({ onSubmit, includeSpace = false, includeProfessional =
     }
   };
 
+  const showError = (key) => touched[key] && fieldErrors[key];
+
   return (
     <form onSubmit={submit} className="grid">
       <div className="form-grid">
-        <div className="field">
-          <label>Nombre(s)</label>
-          <input value={form.name} onChange={change('name')} autoComplete="given-name" />
+        <div className={`field${showError('name') ? ' field--error' : ''}`}>
+          <label>Nombre(s) *</label>
+          <input value={form.name} onChange={change('name')} onBlur={blur('name')} autoComplete="given-name" />
+          {showError('name') ? <span className="field-error">{fieldErrors.name}</span> : null}
         </div>
-        <div className="field">
-          <label>Apellido(s)</label>
-          <input value={form.lastname} onChange={change('lastname')} autoComplete="family-name" />
+        <div className={`field${showError('lastname') ? ' field--error' : ''}`}>
+          <label>Apellido(s) *</label>
+          <input value={form.lastname} onChange={change('lastname')} onBlur={blur('lastname')} autoComplete="family-name" />
+          {showError('lastname') ? <span className="field-error">{fieldErrors.lastname}</span> : null}
         </div>
-        <div className="field">
-          <label>DNI/CUIT</label>
-          <input value={form.nationalId} onChange={change('nationalId')} autoComplete="off" />
+        <div className={`field${showError('nationalId') ? ' field--error' : ''}`}>
+          <label>DNI/CUIT *</label>
+          <input value={form.nationalId} onChange={change('nationalId')} onBlur={blur('nationalId')} autoComplete="off" />
+          {showError('nationalId') ? <span className="field-error">{fieldErrors.nationalId}</span> : null}
         </div>
-        <div className="field">
-          <label>Email</label>
-          <input value={form.email} onChange={change('email')} autoComplete="email" />
+        <div className={`field${showError('email') ? ' field--error' : ''}`}>
+          <label>Email *</label>
+          <input type="email" value={form.email} onChange={change('email')} onBlur={blur('email')} autoComplete="email" />
+          {showError('email') ? <span className="field-error">{fieldErrors.email}</span> : null}
         </div>
-        <div className="field">
-          <label>Teléfono</label>
-          <input value={form.phoneNumber} onChange={change('phoneNumber')} autoComplete="tel" />
+        <div className={`field${showError('phoneNumber') ? ' field--error' : ''}`}>
+          <label>Teléfono *</label>
+          <input value={form.phoneNumber} onChange={change('phoneNumber')} onBlur={blur('phoneNumber')} inputMode="tel" autoComplete="tel" />
+          {showError('phoneNumber') ? <span className="field-error">{fieldErrors.phoneNumber}</span> : null}
         </div>
         {includeSpace ? (
-          <div className="field">
-            <label>Espacio</label>
-            <select value={form.idEspacio} onChange={change('idEspacio')}>
+          <div className={`field${showError('idEspacio') ? ' field--error' : ''}`}>
+            <label>Espacio *</label>
+            <select value={form.idEspacio} onChange={change('idEspacio')} onBlur={blur('idEspacio')}>
               <option value="">Seleccionar</option>
               {spaces.map((space) => (
                 <option value={space.id} key={space.id}>
@@ -156,18 +227,21 @@ function BasicPersonForm({ onSubmit, includeSpace = false, includeProfessional =
                 </option>
               ))}
             </select>
+            {showError('idEspacio') ? <span className="field-error">{fieldErrors.idEspacio}</span> : null}
           </div>
         ) : null}
         {includeProfessional ? (
-          <div className="field">
-            <label>Tipo profesional</label>
-            <input value={form.tipoProfesional} onChange={change('tipoProfesional')} autoComplete="organization-title" />
+          <div className={`field${showError('tipoProfesional') ? ' field--error' : ''}`}>
+            <label>Tipo profesional *</label>
+            <input value={form.tipoProfesional} onChange={change('tipoProfesional')} onBlur={blur('tipoProfesional')} autoComplete="organization-title" />
+            {showError('tipoProfesional') ? <span className="field-error">{fieldErrors.tipoProfesional}</span> : null}
           </div>
         ) : null}
         {includePassword ? (
-          <div className="field">
-            <label>Contraseña</label>
-            <input type="password" value={form.password} onChange={change('password')} autoComplete="new-password" />
+          <div className={`field${showError('password') ? ' field--error' : ''}`}>
+            <label>Contraseña *</label>
+            <input type="password" value={form.password} onChange={change('password')} onBlur={blur('password')} autoComplete="new-password" />
+            {showError('password') ? <span className="field-error">{fieldErrors.password}</span> : null}
           </div>
         ) : null}
       </div>
